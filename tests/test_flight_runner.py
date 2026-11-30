@@ -513,6 +513,61 @@ def test_run_valid_date_reaches_search_unchanged():
     assert out["flights"] == []
 
 
+PINNED_CITIES = {
+    "IST": "Istanbul",
+    "SAW": "Istanbul",
+    "ECN": "Nicosia",
+    "ADB": "İzmir",
+    "LHR": "London",
+    "JFK": "New York City",
+    "TPE": "Taoyuan",
+    "ESB": "Ankara",
+    "MYJ": "Matsuyama",
+    "BRU": "Brussels",
+    "KIX": "Osaka",
+}
+
+
+def test_airport_city_is_the_city_served():
+    import airports
+
+    wrong = {
+        code: airports.resolve(code)["city"]
+        for code, city in PINNED_CITIES.items()
+        if airports.resolve(code)["city"] != city
+    }
+    assert not wrong, f"city should be the place served, got {wrong}"
+
+
+def test_airport_city_is_never_the_airport_ward():
+    import airports
+
+    # The upstream city column carried the airport's ward/village.
+    for code, ward in (("IST", "Bahcelievler"), ("ECN", "Geri"),
+                       ("LHR", "West Drayton"), ("JFK", "Inwood"),
+                       ("SAW", "Pendik")):
+        assert airports.resolve(code)["city"] != ward, f"{code} still points at {ward}"
+
+
+def test_airport_table_is_well_formed():
+    import airports
+
+    table = airports._airports()
+    assert len(table) > 9000, f"table shrank to {len(table)}"
+    bad = [c for c, rec in table.items()
+           if len(rec) != 4 or not rec[0] or not rec[1] or len(c) != 3]
+    assert not bad, f"malformed rows: {bad[:5]}"
+
+
+def test_build_airports_script_has_help():
+    import subprocess
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "build_airports.py"
+    out = subprocess.run([sys.executable, str(script), "--help"],
+                         capture_output=True, text=True, timeout=60)
+    assert out.returncode == 0 and "usage" in out.stdout.lower(), out.stderr
+
+
 # ---------------------------------------------------------------------------
 # Standalone runner (pytest-compatible tests are plain functions)
 # ---------------------------------------------------------------------------
