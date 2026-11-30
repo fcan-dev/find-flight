@@ -7,8 +7,12 @@ name). This is the disambiguation source that prevents mis-mapping a code to
 the wrong city — e.g. ECN is Ercan (North Cyprus), not Edinburgh; MYJ is
 Matsuyama (Japan), not Mysore.
 
-Data comes from the bundled JSON files generated from the upstream airport
-list (`enums/airports.csv` in AWeirdDev/flights, ~9.7k rows):
+Data comes from the bundled JSON files. Names, state and country codes follow
+the upstream airport list (`enums/airports.csv` in AWeirdDev/flights, ~9.7k
+rows); the city is the place the airport SERVES, re-derived by
+scripts/build_airports.py from Wikidata P931 with OurAirports municipalities as
+the fallback (the upstream city column carries the airport's ward or village —
+IST=Bahcelievler, ECN=Geri):
   * airports.json   { code: [name, city, state, country_id] }
   * countries.json  { ISO2: "English country name" }
 

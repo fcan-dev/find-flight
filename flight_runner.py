@@ -70,6 +70,9 @@ Each leg: { "from": code, "from_name": str, "to": code, "to_name": str,
 Metadata: airport names/cities and ISO-3166 country codes are resolved from
 the bundled lookup (airports.py + airports.json/countries.json) so the caller
 knows exactly which city and country each code refers to (disambiguation).
+`city` is the place the airport serves — derived by scripts/build_airports.py
+from Wikidata P931 with OurAirports municipalities as the fallback — not the
+airport's ward or village.
 """
 from __future__ import annotations
 
