@@ -1,116 +1,117 @@
 # find-flight
 
-**Google Flights search for AI agents.** A [pi](https://github.com/earendil-works/pi) package that bundles:
+Real Google Flights prices and availability for AI agents — a [pi](https://github.com/earendil-works/pi) extension (`search_flights` tool) plus a portable skill for pi, Claude Code and Codex. Read-only: it searches, it never books.
 
-- **a `search_flights` extension tool** — deterministic, structured flight searches the agent calls directly
-- **a portable skill** — recipes and reference that work in pi, Claude Code, and Codex
-
-Powered by the [`fast-flights`](https://github.com/AWeirdDev/flights) Google Flights scraper. Read-only — it fetches real availability and prices, but does **not** book anything.
-
-## What it does
-
-- Search flights between airports on given dates (one-way or round-trip)
-- Real prices, airlines, per-leg times, duration, plane type, stop counts, carbon emissions
-- Filters: seat class, passengers, currency, language, max stops, max price, exclude basic economy
-- **Resolves every airport code to its name, city and ISO-3166 country** before searching (bundled lookup, ~9.7k airports), and returns that metadata per leg plus a ready-to-read route summary — so the extension/caller always knows the country and airport code with certainty
-- Rejects unknown airport codes with a clear error instead of silently querying the wrong city
-- Returns **structured** results — correct per-direction stop counts, no ad-hoc scripts left behind
+Powered by the [`fast-flights`](https://github.com/AWeirdDev/flights) scraper. Requires Python 3.10+, `pip install fast-flights`, and network access.
 
 ## Install
 
-Requires **Python 3.10+** with fast-flights, and live network access:
-
 ```bash
 pip install fast-flights
-```
-
-### As a pi package (<img src="https://img.shields.io/badge/pi-package-5B8DEF)" width="60px" align="center">)
-
-```bash
-pi install git:github.com/<your-user>/find-flight
-# or from npm if published:
 pi install npm:find-flight
 ```
 
-Or install only for the current run:
+Reload pi (`/reload`) and the agent gains the `search_flights` tool.
+
+From source, or for one run only:
 
 ```bash
-pi -e git:github.com/<your-user>/find-flight
+pi install git:github.com/fcan-dev/find-flight
+pi -e npm:find-flight          # current run, no install
 ```
 
-After install, reload pi (`/reload`) — the agent gains a `search_flights` tool automatically.
-
-### Manually (local dev / other harnesses)
+Other harnesses — link the skill where it is read:
 
 ```bash
-# pi extension
+ln -s "$(pwd)/skills/find-flight" ~/.pi/agent/skills/find-flight      # pi
+ln -s "$(pwd)/skills/find-flight" ~/.agents/skills/find-flight        # Codex
+ln -s "$(pwd)/skills/find-flight" ~/.claude/skills/find-flight        # Claude Code
 ln -s "$(pwd)/extensions/flight-search.ts" ~/.pi/agent/extensions/flight-search.ts
-
-# skill (pi)
-ln -s "$(pwd)/skills/find-flight" ~/.pi/agent/skills/find-flight
-# skill (Claude Code / Codex)
-ln -s "$(pwd)/skills/find-flight" ~/.agents/skills/find-flight
-ln -s "$(pwd)/skills/find-flight" ~/.claude/skills/find-flight
 ```
 
-## Usage
+## Use it
 
-Just ask in natural language:
+Ask in natural language:
 
-> *"Find one-way flights from IST to ECN on 12 September, economy, show cheapest 3"*
->
-> *"Cheapest round-trip Istanbul to Paris, out 23 Oct return 25 Oct"*
+> *"Cheapest one-way from Istanbul to Ercan on 12 December, economy, in euros"*
+> *"Round-trip Istanbul to Paris, out 23 Oct, return 25 Oct"*
 
-The agent calls `search_flights(from_airport, to_airport, outbound_date, trip, return_date?, seat, currency, ...)` and gets structured JSON.
+The agent calls `search_flights` and gets compact JSON back — at most 10 itineraries per section, cheapest first, with `total_*` counts. Every airport code is resolved to its name, city and ISO-3166 country before searching, so an unknown code fails loudly instead of querying the wrong city.
 
-### Python executor (standalone)
+```json
+{
+  "trip": "one-way",
+  "currency": "EUR",
+  "route": { "from": { "code": "IST", "city": "Bahcelievler", "country_name": "Türkiye" },
+             "to":   { "code": "ECN", "city": "Geri", "country_name": "Cyprus" },
+             "summary": "IST Bahcelievler, Türkiye -> ECN Geri, Cyprus" },
+  "flights": [
+    { "price": 71, "currency": "EUR", "price_type": "one-way",
+      "airlines": ["Turkish Airlines"], "stops": 0,
+      "legs": [{ "from": "IST", "to": "ECN", "date": "2026-12-12",
+                 "departure": "01:50", "arrival": "02:30",
+                 "duration_minutes": 100, "plane": "Airbus A320" }] }
+  ],
+  "total_flights": 5
+}
+```
 
-`flight_runner.py` reads a JSON query on stdin and writes structured JSON on stdout — useful for testing or scripting without the agent:
+Trimmed for readability; one real search, `IST → ECN`, 2026-12-12.
+
+## Without pi
+
+`flight_runner.py` reads a JSON query on stdin and writes structured JSON on stdout:
 
 ```bash
-echo '{"from_airport":"IST","to_airport":"ECN","outbound_date":"2026-09-12","trip":"one-way","currency":"EUR"}' \
+echo '{"from_airport":"IST","to_airport":"ECN","outbound_date":"2026-12-12","trip":"one-way","currency":"EUR"}' \
   | python3 flight_runner.py
 ```
 
-### CLI example
+A small CLI prints the same results as text:
 
 ```bash
-python examples/search_flights.py --from IST --to ECN --date 2026-09-12 --currency EUR --sort price --limit 3
+python examples/search_flights.py --from IST --to ECN --date 2026-12-12 --currency EUR --sort price --limit 3
 ```
 
-## Layout
-
 ```
-find-flight/
-├── package.json               # pi package manifest (extensions + skills)
-├── extensions/
-│   └── flight-search.ts       # registerTool: search_flights
-├── skills/
-│   └── find-flight/SKILL.md   # portable agent skill
-├── flight_runner.py           # Python executor (structured JSON)
-├── airports.py                # airport/country lookup (code -> name, city, state, country)
-├── airports.json              # ~9.7k IATA codes -> [name, city, state, ISO-3166 country]
-├── countries.json             # ISO-3166 alpha-2 -> English country name
-├── examples/
-│   └── search_flights.py      # CLI example
-├── tests/
-│   └── test_flight_runner.py  # unit tests, no network (python3 tests/test_flight_runner.py)
-└── README.md
+EUR 71  Turkish Airlines  (TK)
+  IST Bahcelievler, TR 2026-12-12 01:50 -> ECN Geri, CY 2026-12-12 02:30 (100 min, Airbus A320)
+EUR 82  Turkish Airlines  (TK)
+  IST Bahcelievler, TR 2026-12-12 07:40 -> ECN Geri, CY 2026-12-12 08:20 (100 min, Boeing 737)
 ```
 
-## Notes / limitations
+## Reference
 
-- **Airport & country resolution:** every endpoint code is resolved (name/city/ISO-3166 country) from the bundled lookup before searching; unknown codes error out. `airports.py`+`airports.json`/`countries.json` are regenerated from the upstream list (`AWeirdDev/flights` `enums/airports.csv`).
-- **Round-trip pricing (verified 2026-09-11):** a single native round-trip query returns the **true two-way total fare** with **outbound legs only**. This package uses that native query as the price source (`round_trip[]`) and adds **one one-way return-direction search** (`return_options[]`) so return-leg schedules are visible at one-way reference fares. Never estimate RT prices by summing two one-way fares.
-- `multi-city` trips are not supported by the upstream library.
-- Scraping Google is subject to rate limits / IP blocks. For heavy use, plug a proxy (BrightData) or richer source (SearchApi) integration into `fast-flights`.
-- Prices are quoted in the `currency` you pass; if omitted, the runner defaults to `USD` (override: `FLIGHT_CURRENCY` env var; `''` = Google's own default). Prices always carry a usable label — never an unmarked `default`.
-- Config: point the runner elsewhere with `FLIGHT_RUNNER=/path/to/flight_runner.py`, or choose a different interpreter with `FLIGHT_PYTHON=...`.
+| Parameter | Description |
+|---|---|
+| `from_airport`, `to_airport` | 3-letter IATA codes (required) |
+| `outbound_date` | `YYYY-MM-DD` (required; must be a real date) |
+| `trip` | `one-way` (default) or `round-trip` |
+| `return_date` | `YYYY-MM-DD`; required for `round-trip`, not before `outbound_date` |
+| `seat` | `economy` (default), `premium-economy`, `business`, `first` |
+| `currency` | ISO code, e.g. `EUR`; defaults to `USD` |
+| `language` | IETF tag, e.g. `en-US` |
+| `adults`, `children` | passenger counts (default 1, 0) |
+| `airlines` | restrict to 2-letter IATA carriers, e.g. `["TK"]` |
+| `max_stops` | `0` = nonstop only (filtered client-side on Google's top results) |
+| `max_price`, `exclude_basic_economy` | price ceiling; hide basic economy |
 
-## Security
+The runner also accepts `infants_in_seat`, `infants_on_lap`, `carry_on_bags`, `checked_bags` and `hide_separate_and_self_transfer`.
 
-This package executes Python (`flight_runner.py`) that makes live network requests to Google. Review the source before installing.
+**One-way** returns `{trip, currency, route, flights[], total_flights}`.
+**Round-trip** returns `{trip, currency, outbound_route, return_route, round_trip[], return_options[], total_round_trip, total_return_options, note}`.
 
-## License
+Each itinerary carries `price`, `currency`, `price_type`, `airlines`, `stops` and `legs[]`; each leg carries `from`, `to`, `from_city`, `to_city`, `from_country`, `to_country`, `date`, `departure`, `arrival`, `duration_minutes`, `plane`.
 
-MIT
+**Round-trip pricing:** `round_trip[].price` is the true two-way total from a native round-trip query, and its legs cover the **outbound** direction only. `return_options[]` are one-way reference fares for the return direction, returned so return-leg schedules are visible — never add them to a round-trip price.
+
+## Limitations
+
+- Scraping Google is subject to rate limits and IP blocks; heavy use needs a proxy wired into `fast-flights`.
+- `multi-city` trips are not supported upstream.
+- Prices are labelled with the requested currency; with no `currency`, `FLIGHT_CURRENCY` (default `USD`) applies, and `FLIGHT_CURRENCY=""` follows Google's own default, labelled `google-default`.
+- Point the extension at another runner with `FLIGHT_RUNNER=/path/to/flight_runner.py`, or another interpreter with `FLIGHT_PYTHON=...`.
+
+## Security and license
+
+Installing this package means running Python (`flight_runner.py`) that makes live requests to Google — read the source before you install it. MIT licensed.
