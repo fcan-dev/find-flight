@@ -34,6 +34,7 @@ ln -s "$(pwd)/extensions/flight-search.ts" ~/.pi/agent/extensions/flight-search.
 Ask in natural language:
 
 > *"Cheapest one-way from Istanbul to Ercan on 12 December, economy, in euros"*
+>
 > *"Round-trip Istanbul to Paris, out 23 Oct, return 25 Oct"*
 
 The agent calls `search_flights` and gets compact JSON back — at most 10 itineraries per section, cheapest first, with `total_*` counts. Every airport code is resolved to its name, city and ISO-3166 country before searching, so an unknown code fails loudly instead of querying the wrong city.
