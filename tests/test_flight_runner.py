@@ -419,6 +419,100 @@ def test_airlines_flows_through_runner_functions():
         flight_runner.get_flights = orig
 
 
+def test_require_date_rejects_slashed_format():
+    try:
+        flight_runner._require_date("12/12/2026", "outbound_date")
+    except ValueError as e:
+        assert "must be YYYY-MM-DD" in str(e)
+    else:
+        raise AssertionError("slashed date was accepted")
+
+
+def test_require_date_rejects_impossible_values():
+    for bad in ("2026-12-32", "2027-02-29", "2026-13-01", "2026-1-5"):
+        try:
+            flight_runner._require_date(bad, "outbound_date")
+        except ValueError:
+            continue
+        raise AssertionError(f"{bad} was accepted")
+
+
+def test_require_date_accepts_leap_day():
+    assert flight_runner._require_date("2028-02-29", "outbound_date") == "2028-02-29"
+
+
+def test_require_date_missing_is_readable():
+    for value in (None, ""):
+        try:
+            flight_runner._require_date(value, "outbound_date")
+        except ValueError as e:
+            assert str(e) == "outbound_date is required"
+        else:
+            raise AssertionError(f"{value!r} was accepted")
+
+
+def test_run_rejects_return_before_outbound():
+    def boom(*a, **k):
+        raise AssertionError("search ran despite invalid dates")
+
+    orig_rt, orig_ow = flight_runner._search_round_trip, flight_runner._search_direction
+    flight_runner._search_round_trip = boom
+    flight_runner._search_direction = boom
+    try:
+        flight_runner.run({"from_airport": "IST", "to_airport": "ECN",
+                           "outbound_date": "2026-12-12", "trip": "round-trip",
+                           "return_date": "2026-12-05"})
+    except ValueError as e:
+        assert "return_date" in str(e) and "before" in str(e)
+    else:
+        raise AssertionError("reversed dates were accepted")
+    finally:
+        flight_runner._search_round_trip, flight_runner._search_direction = orig_rt, orig_ow
+
+
+def test_run_allows_same_day_round_trip():
+    calls = []
+    orig_rt, orig_ow = flight_runner._search_round_trip, flight_runner._search_direction
+    flight_runner._search_round_trip = lambda *a, **k: calls.append("rt") or []
+    flight_runner._search_direction = lambda *a, **k: calls.append("ow") or []
+    try:
+        flight_runner.run({"from_airport": "IST", "to_airport": "ECN",
+                           "outbound_date": "2026-12-12", "trip": "round-trip",
+                           "return_date": "2026-12-12"})
+    finally:
+        flight_runner._search_round_trip, flight_runner._search_direction = orig_rt, orig_ow
+    assert calls == ["rt", "ow"]
+
+
+def test_run_missing_outbound_date_is_readable():
+    def boom(*a, **k):
+        raise AssertionError("searched without a date")
+
+    orig = flight_runner._search_direction
+    flight_runner._search_direction = boom
+    try:
+        flight_runner.run({"from_airport": "IST", "to_airport": "ECN", "trip": "one-way"})
+    except ValueError as e:
+        assert str(e) == "outbound_date is required"
+    else:
+        raise AssertionError("missing outbound_date was accepted")
+    finally:
+        flight_runner._search_direction = orig
+
+
+def test_run_valid_date_reaches_search_unchanged():
+    seen = []
+    orig = flight_runner._search_direction
+    flight_runner._search_direction = lambda date, *a, **k: seen.append(date) or []
+    try:
+        out = flight_runner.run({"from_airport": "IST", "to_airport": "ECN",
+                                 "outbound_date": "2026-12-12", "trip": "one-way"})
+    finally:
+        flight_runner._search_direction = orig
+    assert seen == ["2026-12-12"]
+    assert out["flights"] == []
+
+
 # ---------------------------------------------------------------------------
 # Standalone runner (pytest-compatible tests are plain functions)
 # ---------------------------------------------------------------------------

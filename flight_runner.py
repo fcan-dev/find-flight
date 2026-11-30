@@ -76,6 +76,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from datetime import date as _date
 
 from fast_flights import (
     FlightsNotFound,
@@ -248,6 +249,26 @@ _ff_fetcher.parse = _parse_tolerant
 
 SEATS = ("economy", "premium-economy", "business", "first")
 TRIPS = ("one-way", "round-trip")
+
+
+def _require_date(value, field: str) -> str:
+    """Return a real YYYY-MM-DD date string or raise a readable ValueError.
+
+    fast-flights 3.1.0 hands the raw string to its own date parser, which
+    silently reads some malformed values as a *different* day ("12/12/2026"
+    searched 2026-12-23) and accepts impossible ones. Validate here, before
+    any network call, so a bad date can never become a wrong search.
+    """
+    if not value:
+        raise ValueError(f"{field} is required")
+    text = str(value)
+    if len(text) != 10 or text[4] != "-" or text[7] != "-":
+        raise ValueError(f"{field} must be YYYY-MM-DD, got {value!r}")
+    try:
+        _date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"{field} must be YYYY-MM-DD, got {value!r}") from None
+    return text
 
 
 def _hhmm(t) -> str:
@@ -434,9 +455,9 @@ def run(q: dict) -> dict:
     if trip not in TRIPS:
         raise ValueError(f"trip must be one of {TRIPS}")
 
-    outbound_date = q["outbound_date"]
-    src = q["from_airport"].strip().upper()
-    dst = q["to_airport"].strip().upper()
+    outbound_date = _require_date(q.get("outbound_date"), "outbound_date")
+    src = (q.get("from_airport") or "").strip().upper()
+    dst = (q.get("to_airport") or "").strip().upper()
     for code in (src, dst):
         if not (code.isalpha() and len(code) == 3):
             raise ValueError(f"airport code must be 3 letters, got {code!r}")
@@ -450,9 +471,9 @@ def run(q: dict) -> dict:
     q = {**q, "currency": effective_currency}
 
     if trip == "round-trip":
-        return_date = q.get("return_date")
-        if not return_date:
-            raise ValueError("return_date is required for round-trip")
+        return_date = _require_date(q.get("return_date"), "return_date")
+        if return_date < outbound_date:
+            raise ValueError("return_date must not be before outbound_date")
         # Native RT query for the TRUE two-way price (+outbound legs), plus a
         # one-way reference search so return-leg schedules are still visible.
         payload = {
