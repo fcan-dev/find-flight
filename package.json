@@ -1,15 +1,20 @@
 {
   "name": "find-flight",
   "version": "0.3.0",
-  "description": "Google Flights search for agents — a pi extension (search_flights tool) + portable skill, powered by the fast-flights scraper.",
+  "description": "Google Flights search for AI agents — a pi extension (search_flights tool) + portable skill, powered by the fast-flights scraper.",
   "keywords": [
+    "pi",
     "pi-package",
+    "pi-extension",
+    "ai-agent",
+    "agent",
     "flights",
-    "google-flights",
-    "travel",
     "flight-search",
-    "fast-flights",
-    "trip"
+    "google-flights",
+    "flight-prices",
+    "travel",
+    "trip",
+    "fast-flights"
   ],
   "license": "MIT",
   "type": "module",
